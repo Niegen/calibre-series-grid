@@ -1,0 +1,12 @@
+# Keep the plugin close to calibre's existing Python conventions.
+line-length = 160
+builtins = ["_", "I", "P"]
+target-version = "py314"
+exclude = ["dist", "artifacts"]
+
+[lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = ["E402", "E741"]
+
+[format]
+quote-style = "preserve"
