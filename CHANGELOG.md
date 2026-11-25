@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.1 — Unreleased
+## 1.0.2 — Unreleased
+
+- Add a persistent Fan out mode menu option, enabled by default: double-click a stack to spread its covers into an individual-book grid, and press Esc to restore the previous stack view.
+- Fade other stacks out during expansion and back in while covers fold together on Esc; reverse an opening animation seamlessly if Esc is pressed before it finishes.
+- Open single-book stacks directly instead of expanding them.
+- Keep large expanded stacks virtualized and scrollable, with bounded cover loading. Respect the None animation setting.
 
 - Make View (`V`) and View with calibre E-book viewer open only the displayed book in the current stack, while preserving full-stack selection for batch operations.
 

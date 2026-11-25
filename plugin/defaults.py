@@ -1,6 +1,7 @@
 # License: GPLv3
 
 DEFAULTS = {
+    'series_grid_fan_out': True,
     'series_grid_group_by': 'series',
     'series_grid_show_standalone': False,
     'series_grid_animation': 'curl_horizontal',

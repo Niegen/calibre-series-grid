@@ -6,7 +6,7 @@ from calibre.gui2.actions import InterfaceAction
 from calibre.utils.localization import _
 
 from calibre_plugins.niegen_series_grid.compat import clear_book_details
-from calibre_plugins.niegen_series_grid.prefs import history
+from calibre_plugins.niegen_series_grid.prefs import history, prefs
 from calibre_plugins.niegen_series_grid.series_grid import SeriesGridView
 
 
@@ -26,6 +26,11 @@ class SeriesGridAction(InterfaceAction):
         self.qaction.triggered.connect(self.toggle)
         menu = self.qaction.menu()
         menu.addAction(_('Series Grid settings…'), self.configure)
+        self.fan_out_action = menu.addAction(_('Fan out mode'))
+        self.fan_out_action.setCheckable(True)
+        self.fan_out_action.setChecked(prefs['series_grid_fan_out'])
+        self.fan_out_action.setToolTip(_('Double-click a stack to show its books individually. Press Esc to return.'))
+        self.fan_out_action.toggled.connect(self.set_fan_out_mode)
         self.reset_positions_action = menu.addAction(_('Reset all remembered stack positions'), self.reset_positions)
         self.reset_positions_action.setToolTip(_('Forget saved positions in all libraries and return stacks to their first available book.'))
         self.gui.shutdown_started.connect(self.shutdown)
@@ -61,6 +66,8 @@ class SeriesGridAction(InterfaceAction):
 
         def show_view(manager, key=None):
             leaving = manager.current_view is view and key != 'niegen_series_grid'
+            if leaving:
+                view.fan_out.leave()
             entering = manager.current_view is not view and key == 'niegen_series_grid'
             view.preserve_stack_positions = entering
             try:
@@ -146,6 +153,7 @@ class SeriesGridAction(InterfaceAction):
         if self.view is None:
             return
         view = self.view
+        view.fan_out.leave()
         model = view.series_model
         model.save_positions_timer.stop()
         history['libraries'] = {}
@@ -166,6 +174,11 @@ class SeriesGridAction(InterfaceAction):
 
     def configure(self):
         self.interface_action_base_plugin.do_user_config(self.gui)
+
+    def set_fan_out_mode(self, enabled):
+        prefs['series_grid_fan_out'] = enabled
+        if not enabled and self.view is not None:
+            self.view.fan_out.leave()
 
     def apply_settings(self):
         if self.view is not None:

@@ -2,7 +2,7 @@
 
 Browse your library as compact, interactive stacks of book covers. Group books by series, author or tag, then use the mouse wheel to browse the books within each stack.
 
-**Development version:** 1.0.1 (unreleased) · **Requires:** calibre 9.16 or later · **License:** GPLv3
+**Development version:** 1.0.2 (unreleased) · **Requires:** calibre 9.16 or later · **License:** GPLv3
 
 ## Install
 
@@ -22,6 +22,7 @@ To update, load the newer plugin ZIP in the same way and restart calibre. Uninst
 - **View (`V`):** open only the displayed book in the current stack, keeping every selected stack selected for batch operations.
 - **Mouse wheel:** browse the current stack. **Shift+wheel:** scroll the grid. Alternatively, require Ctrl or Alt for stack browsing.
 - **Ctrl+Shift+G:** toggle Series Grid.
+- **Fan out mode** (plugin menu, on by default): double-click a stack to spread its covers into a grid, fading out other stacks. Click to select individual books, or double-click to open one. Press **Esc** to fold the covers back into their stack as other stacks fade back in, restoring the previous stack selection, displayed books and scroll position. Pressing Esc during expansion reverses the animation from its current frame. With this option off, double-click opens the top book directly. Large stacks remain scrollable and load visible covers progressively; Animation = None skips the spreading animation.
 
 A series starts with the first volume you own, even when earlier volumes are missing. Books without a series are hidden by default and can be included in the settings.
 
@@ -63,7 +64,7 @@ Build with Python 3.14 or later; no third-party Python packages are needed:
 python scripts/build.py
 ```
 
-The result is `dist/Series-Grid-1.0.1.zip`. The plugin's version is read from `plugin/__init__.py`; the ZIP contains the plugin files at its root, without tests or build tools.
+The result is `dist/Series-Grid-1.0.2.zip`. The plugin's version is read from `plugin/__init__.py`; the ZIP contains the plugin files at its root, without tests or build tools.
 
 To run the integration tests, install calibre and make `calibre-debug` and `calibre-customize` available on PATH:
 
@@ -71,7 +72,7 @@ To run the integration tests, install calibre and make `calibre-debug` and `cali
 python scripts/test.py
 ```
 
-The runner builds the ZIP, installs it in a temporary calibre configuration and runs both test scripts against that installation. It does not install into your personal calibre configuration or use your library. Screenshots are written to `artifacts/`.
+The runner builds the ZIP, installs it in a temporary calibre configuration and runs the integration test scripts against that installation. It does not install into your personal calibre configuration or use your library. Screenshots are written to `artifacts/`.
 
 Optional static checks with Ruff:
 
@@ -85,6 +86,6 @@ Generated archives, screenshots and caches are excluded from version control.
 
 Developed from calibre components by Kovid Goyal and contributors. Stack rendering is inspired by ComicRack.
 
-**Fair warning:** Niegen provided the concept, requirements, review and hands-on testing. All implementation code was written by ChatGPT/Codex through iterative collaboration.
+**Fair warning:** Vibe coding at its peak — but I'm a real developer, just not a Python one. I provided the concept, requirements, review and hands-on testing. All implementation code was written by ChatGPT/Codex through iterative collaboration.
 
 Distributed under the GNU General Public License v3; see [LICENSE](LICENSE).

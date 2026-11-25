@@ -15,6 +15,7 @@ from qt.core import (
     QAbstractAnimation,
     QAbstractProxyModel,
     QColor,
+    QEvent,
     QItemSelectionModel,
     QListView,
     QModelIndex,
@@ -29,7 +30,8 @@ from qt.core import (
     QVariantAnimation,
 )
 
-from calibre_plugins.niegen_series_grid.compat import CoverDelegate, CoverThumbnailCache, GridView, clear_book_details, double_click_action
+from calibre_plugins.niegen_series_grid.compat import CoverDelegate, CoverThumbnailCache, GridView, clear_book_details
+from calibre_plugins.niegen_series_grid.fan_out import FanOut
 from calibre_plugins.niegen_series_grid.prefs import gprefs, history
 from calibre_plugins.niegen_series_grid.series_grid_animations import paint_page_curl, paint_slide
 
@@ -121,10 +123,14 @@ class SeriesModel(QAbstractProxyModel):
     def save_positions(self):
         self.save_positions_timer.stop()
         if self.position_library_id is not None and gprefs['series_grid_opening_book'] == 'last':
-            self.remembered_positions.update(self.positions)
+            self.remembered_positions.update(self.stack_positions())
             libraries = dict(history['libraries'])
             libraries[self.position_library_id] = {dumps(key, ensure_ascii=False): bid for key, bid in self.remembered_positions.items()}
             history['libraries'] = libraries
+
+    def stack_positions(self):
+        fan_out = getattr(self.view, 'fan_out', None)
+        return fan_out.saved_positions if fan_out is not None and fan_out.active else self.positions
 
     def load_positions(self, library_id):
         if library_id != self.position_library_id:
@@ -152,7 +158,7 @@ class SeriesModel(QAbstractProxyModel):
             api = source.db.new_api
             self.load_positions(str(api.library_id))
             if gprefs['series_grid_opening_book'] == 'last':
-                self.remembered_positions.update(self.positions)
+                self.remembered_positions.update(self.stack_positions())
             for row in range(source.rowCount()):
                 book_id = source.id(row)
                 if group_by == 'series':
@@ -168,6 +174,9 @@ class SeriesModel(QAbstractProxyModel):
                     books.sort(key=lambda bid: (api.field_for('series_index', bid) or 0, bid))
         new_groups = sorted(groups.items(), key=lambda item: sort_key(
             api.field_for('title', item[1][0]) if item[0][0] == 'book' else item[0][1]))
+        fan_out = getattr(self.view, 'fan_out', None)
+        if fan_out is not None:
+            new_groups = fan_out.groups(new_groups)
         changed = self.groups != new_groups
         av = getattr(getattr(getattr(self.view, 'gui', None), 'library_view', None), 'alternate_views', None)
         was_link_broken = av.break_link if av is not None else False
@@ -717,6 +726,7 @@ class SeriesGridView(GridView):
         self.rear_covers_enabled = False
         self.last_scroll_at = 0
         super().__init__(parent)
+        self.fan_out = FanOut(self)
         self.series_model = SeriesModel(self)
         self.wheel_row = None
         self.wheel_delta = 0
@@ -755,7 +765,8 @@ class SeriesGridView(GridView):
             self.visible_rows = self.rows_in_viewport()
         previous_rear_state = self.rear_covers_enabled
         self.rear_covers_enabled = self.ready_for_rear_covers()
-        super().paintEvent(e)
+        if not self.fan_out.paint():
+            super().paintEvent(e)
         if model is None:
             return
         if not model.rowCount():
@@ -838,12 +849,18 @@ class SeriesGridView(GridView):
             self.prefetch_timer.start()
 
     def shutdown(self):
+        self.fan_out.leave()
         self.delegate.finish_transition()
         self.series_model.save_positions()
         self.prefetch_timer.stop()
         super().shutdown()
 
     def scrollContentsBy(self, dx, dy):
+        if hasattr(self, 'fan_out'):
+            if self.fan_out.closing:
+                self.fan_out.leave()
+            else:
+                self.fan_out.stop()
         self.last_scroll_at = monotonic()
         super().scrollContentsBy(dx, dy)
         if hasattr(self, 'prefetch_timer'):
@@ -855,6 +872,9 @@ class SeriesGridView(GridView):
 
     def set_database(self, newdb, stage=0):
         if stage == 0:
+            if self.fan_out.active:
+                self.series_model.positions = self.fan_out.saved_positions
+            self.fan_out.discard()
             self.visible_rows.clear()
             self.delegate.cover_rects.clear()
             self.prefetch_timer.stop()
@@ -876,6 +896,7 @@ class SeriesGridView(GridView):
         self.delegate.cover_cache.set_ram_limit(max(20, columns * rows * max(5, stack_size() + 1)))
 
     def refresh_settings(self):
+        self.fan_out.leave()
         self.delegate.transition_animation.stop()
         self.delegate.finish_transition()
         self.delegate.wrap_timer.stop()
@@ -956,9 +977,32 @@ class SeriesGridView(GridView):
             self.re_render(book_id, None)
 
     def double_clicked(self, index):
+        if self.fan_out.closing:
+            return
+        if (gprefs['series_grid_fan_out'] and not self.fan_out.active and index.isValid()
+                and len(self.series_model.groups[index.row()][1]) > 1):
+            self.fan_out.enter(index)
+            return
         if gprefs['series_grid_animation'] != 'none':
             self.start_view_animation(index)
-        double_click_action(self.series_model.mapToSource(index))
+        self.gui.iactions['View'].view_triggered(self.series_model.mapToSource(index))
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape and self.fan_out.active:
+            self.fan_out.leave(animate=True)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def event(self, event):
+        # calibre registers Esc globally to clear the search. Claim it while
+        # this expanded grid has focus, before the global shortcut consumes it.
+        if event.type() == QEvent.Type.ShortcutOverride and event.key() == Qt.Key.Key_Escape:
+            fan_out = getattr(self, 'fan_out', None)
+            if fan_out is not None and fan_out.active:
+                event.accept()
+                return True
+        return super().event(event)
 
     def action_index(self, index):
         return self.series_model.mapToSource(index)
