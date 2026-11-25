@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 — Unreleased
+
+- Make View (`V`) and View with calibre E-book viewer open only the displayed book in the current stack, while preserving full-stack selection for batch operations.
+
 ## 1.0.0 — 2026-10-21
 
 - Add a separate Series Grid view with stacks grouped by series, author or tag.

@@ -2,7 +2,7 @@
 
 Browse your library as compact, interactive stacks of book covers. Group books by series, author or tag, then use the mouse wheel to browse the books within each stack.
 
-**Version:** 1.0.0 · **Requires:** calibre 9.16 or later · **License:** GPLv3
+**Development version:** 1.0.1 (unreleased) · **Requires:** calibre 9.16 or later · **License:** GPLv3
 
 ## Install
 
@@ -19,6 +19,7 @@ To update, load the newer plugin ZIP in the same way and restart calibre. Uninst
 - **Grouping:** series by default, or authors and tags. Stacks are sorted alphabetically. A book with multiple authors or tags can appear in several stacks.
 - **Click:** select all books in a stack. **Ctrl+click:** add or remove a stack from the selection. Shared books are deduplicated.
 - **Preview:** Book Details displays the book currently on top of the active stack.
+- **View (`V`):** open only the displayed book in the current stack, keeping every selected stack selected for batch operations.
 - **Mouse wheel:** browse the current stack. **Shift+wheel:** scroll the grid. Alternatively, require Ctrl or Alt for stack browsing.
 - **Ctrl+Shift+G:** toggle Series Grid.
 
@@ -62,7 +63,7 @@ Build with Python 3.14 or later; no third-party Python packages are needed:
 python scripts/build.py
 ```
 
-The result is `dist/Series-Grid-1.0.0.zip`. The plugin's version is read from `plugin/__init__.py`; the ZIP contains the plugin files at its root, without tests or build tools.
+The result is `dist/Series-Grid-1.0.1.zip`. The plugin's version is read from `plugin/__init__.py`; the ZIP contains the plugin files at its root, without tests or build tools.
 
 To run the integration tests, install calibre and make `calibre-debug` and `calibre-customize` available on PATH:
 

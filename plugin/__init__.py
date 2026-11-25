@@ -6,7 +6,7 @@ class SeriesGridPlugin(InterfaceActionBase):
     name = 'Series Grid'
     description = 'Browse series, authors and tags as interactive cover stacks'
     author = 'Niegen'
-    version = (1, 0, 0)
+    version = (1, 0, 1)
     supported_platforms = ['windows', 'osx', 'linux']
     minimum_calibre_version = (9, 16, 0)
     actual_plugin = 'calibre_plugins.niegen_series_grid.ui:SeriesGridAction'

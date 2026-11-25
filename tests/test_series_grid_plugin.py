@@ -91,6 +91,43 @@ with tempfile.TemporaryDirectory() as folder:
         check(main.library_view.current_book == ids[1], 'Preview not synchronized')
         check(set(main.library_view.get_selected_ids()) == set(ids[:2]), 'Wheel lost stack membership')
         check(main.book_details.last_data.get('book_id') == ids[1], 'Book Details wrong book')
+
+        def check_view_action(expected, internal=False):
+            viewer = main.iactions['View']
+            original_open = viewer._view_calibre_books
+            selected = set(main.library_view.get_selected_ids())
+            opened = []
+            viewer._view_calibre_books = lambda book_ids: opened.append((list(book_ids), viewer.force_internal_viewer))
+            try:
+                (viewer.internal_view_action if internal else viewer.menuless_qaction).trigger()
+                check(opened == [(expected, internal)], f'Wrong books opened: {opened!r}, expected {expected!r}')
+                check(set(main.library_view.get_selected_ids()) == selected, 'Viewing changed batch selection')
+                check(not viewer.force_internal_viewer, 'Internal viewer flag was not restored')
+            finally:
+                viewer._view_calibre_books = original_open
+
+        check_view_action([ids[1]])
+        check_view_action([ids[1]], internal=True)
+        action.qaction.trigger()
+        wait()
+        native_selection = [main.library_view.model().id(row) for row in main.library_view.selectionModel().selectedRows()]
+        check(len(native_selection) > 1, 'Native view fallback requires multiple selected books')
+        check_view_action(native_selection)
+        action.qaction.trigger()
+        wait()
+        # An explicit single-book request must retain its own target.
+        viewer = main.iactions['View']
+        original_open = viewer._view_calibre_books
+        opened = []
+        viewer._view_calibre_books = lambda book_ids: opened.extend(book_ids)
+        try:
+            source = main.library_view.model()
+            other = source.index(view.series_model.book_to_source[ids[2]], 0)
+            viewer.view_triggered(other)
+            check(opened == [ids[2]], 'Explicit book opening was redirected to the active stack')
+        finally:
+            viewer._view_calibre_books = original_open
+
         second = view.model().index(1, 0)
         second_point = view.visualRect(second).center()
         for expected in (set(ids[:3]), set(ids[:2])):
@@ -99,6 +136,8 @@ with tempfile.TemporaryDirectory() as folder:
                                                        buttons, Qt.KeyboardModifier.ControlModifier))
             wait()
             check(set(main.library_view.get_selected_ids()) == expected, 'Ctrl-click did not toggle complete stack')
+            check_view_action([view.current_book])
+            check_view_action([view.current_book], internal=True)
         for mode in ('neat', 'messy', 'hybrid'):
             prefs['series_grid_stack_rendering'] = mode
             prefs['series_grid_stack_size'] = 10
@@ -123,6 +162,8 @@ with tempfile.TemporaryDirectory() as folder:
         wait(500)
         check(av.current_view is not view, 'Toggle did not leave plugin')
         check(not main.book_details.book_info.isHidden(), 'Details not restored')
+        selected = [main.library_view.model().id(row) for row in main.library_view.selectionModel().selectedRows()]
+        check_view_action(selected)
         source.search('')
         prefs['series_grid_group_by'] = 'tags'
         action.apply_settings()

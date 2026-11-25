@@ -88,7 +88,24 @@ class SeriesGridAction(InterfaceAction):
             layout_action.qaction.menu().addAction(self.qaction)
         # Preserve the active built-in layout while registering the new widget.
         av.stack.setCurrentIndex(av.stack_positions[next(key for key, value in av.views.items() if value is av.current_view)])
+        self.install_view_action()
         self.location_selected('library')
+
+    def install_view_action(self):
+        action = self.gui.iactions['View']
+        original_view_books = action._view_books
+
+        def view_books(view_action, rows):
+            av = self.gui.library_view.alternate_views
+            if self.gui.current_view() is self.gui.library_view and av.current_view is self.view and len(rows) > 1:
+                # Viewing a stack opens its current cover, without changing the
+                # full-stack selection used by batch actions. Explicit single-
+                # book requests (double-click, random book, etc.) keep their target.
+                index = self.view.series_model.mapToSource(self.view.currentIndex())
+                rows = [index] if index.isValid() else []
+            return original_view_books(rows)
+
+        action._view_books = MethodType(view_books, action)
 
     def filter_details(self, data):
         av = self.gui.library_view.alternate_views
