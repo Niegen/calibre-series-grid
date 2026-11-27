@@ -8,7 +8,7 @@ import tempfile
 from build import ROOT, build
 
 
-TESTS = ('test_series_grid_plugin.py', 'test_series_grid_curl.py', 'test_fan_out.py')
+TESTS = ('test_series_grid_plugin.py', 'test_series_grid_curl.py', 'test_fan_out.py', 'test_hover_card.py', 'test_ebook_surfaces.py')
 
 
 def main(tests=None):

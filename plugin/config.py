@@ -1,6 +1,6 @@
 # License: GPLv3
 from calibre.utils.localization import _
-from qt.core import QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QSize, QSpinBox, QTimer, QWidget
+from qt.core import QCheckBox, QComboBox, QFont, QFontComboBox, QFormLayout, QHBoxLayout, QLabel, QSize, QSpinBox, QTimer, QWidget
 
 from calibre_plugins.niegen_series_grid.defaults import DEFAULTS
 from calibre_plugins.niegen_series_grid.prefs import prefs
@@ -33,6 +33,35 @@ class ConfigWidget(QWidget):
         self.duration.setSuffix(_(' ms'))
         self.duration.setValue(prefs['series_grid_animation_duration'])
         form.addRow(_('Animation duration:'), self.duration)
+        self.hover_edge_relief = QSpinBox(self)
+        self.hover_edge_relief.setRange(100, 300)
+        self.hover_edge_relief.setSingleStep(25)
+        self.hover_edge_relief.setSuffix(' %')
+        self.hover_edge_relief.setValue(prefs['series_grid_hover_edge_relief'])
+        self.hover_edge_relief.setToolTip(_('Amplifies hover perspective near cover edges and corners. 100% preserves the original effect.'))
+        form.addRow(_('Hover edge relief:'), self.hover_edge_relief)
+        self.spine_font = QFontComboBox(self)
+        self.spine_font.setCurrentFont(QFont(prefs['series_grid_spine_font']))
+        self.spine_font.setToolTip(_('Font used for the title and authors on generated book spines. Existing spine images are unchanged.'))
+        form.addRow(_('Generated spine font:'), self.spine_font)
+        self.pages_per_cm = QSpinBox(self)
+        self.pages_per_cm.setRange(20, 2000)
+        self.pages_per_cm.setSingleStep(20)
+        self.pages_per_cm.setSuffix(_(' pages/cm'))
+        self.pages_per_cm.setValue(prefs['series_grid_pages_per_cm'])
+        self.pages_per_cm.setToolTip(_(
+            'Empirical book thickness: 200 pages/cm makes a 200-page book 1 cm thick. '
+            'Higher values make thinner books. Uses a reference cover width of 15 cm; '
+            'unknown page counts default to 200 pages.'))
+        form.addRow(_('Book thickness:'), self.pages_per_cm)
+        self.spine_text_min_pages = QSpinBox(self)
+        self.spine_text_min_pages.setRange(0, 10000)
+        self.spine_text_min_pages.setSuffix(_(' pages'))
+        self.spine_text_min_pages.setValue(prefs['series_grid_spine_text_min_pages'])
+        self.spine_text_min_pages.setToolTip(_(
+            'Below this page count, generated spines use a solid colour without title or authors. '
+            'Set to 0 to always include text. Existing spine images are unchanged.'))
+        form.addRow(_('Minimum pages for spine text:'), self.spine_text_min_pages)
         self.loop = QCheckBox(_('Loop from the last book back to the first'), self)
         self.loop.setChecked(prefs['series_grid_loop'])
         form.addRow(self.loop)
@@ -110,6 +139,10 @@ class ConfigWidget(QWidget):
             prefs['series_grid_stack_size'] = self.size.value()
 
             prefs['series_grid_animation_duration'] = self.duration.value()
+            prefs['series_grid_hover_edge_relief'] = self.hover_edge_relief.value()
+            prefs['series_grid_spine_font'] = self.spine_font.currentFont().family()
+            prefs['series_grid_pages_per_cm'] = self.pages_per_cm.value()
+            prefs['series_grid_spine_text_min_pages'] = self.spine_text_min_pages.value()
             prefs['series_grid_loop'] = self.loop.isChecked()
             prefs['series_grid_messiness'] = self.messiness.value()
             prefs['series_grid_opening_book'] = self.opening_book.currentData()

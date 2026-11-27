@@ -4,9 +4,10 @@ from types import MethodType
 from calibre.gui2 import gprefs
 from calibre.gui2.actions import InterfaceAction
 from calibre.utils.localization import _
+from qt.core import QActionGroup
 
 from calibre_plugins.niegen_series_grid.compat import clear_book_details
-from calibre_plugins.niegen_series_grid.prefs import history, prefs
+from calibre_plugins.niegen_series_grid.prefs import fan_out_mode, history, hover_mode, hover_reflection, prefs
 from calibre_plugins.niegen_series_grid.series_grid import SeriesGridView
 
 
@@ -26,11 +27,37 @@ class SeriesGridAction(InterfaceAction):
         self.qaction.triggered.connect(self.toggle)
         menu = self.qaction.menu()
         menu.addAction(_('Series Grid settings…'), self.configure)
-        self.fan_out_action = menu.addAction(_('Fan out mode'))
-        self.fan_out_action.setCheckable(True)
-        self.fan_out_action.setChecked(prefs['series_grid_fan_out'])
-        self.fan_out_action.setToolTip(_('Double-click a stack to show its books individually. Press Esc to return.'))
-        self.fan_out_action.toggled.connect(self.set_fan_out_mode)
+        fan_menu = menu.addMenu(_('Fan out'))
+        self.fan_out_group = QActionGroup(fan_menu)
+        self.fan_out_actions = {}
+        for label, mode in ((_('Disabled'), 'disabled'), (_('Standard'), 'standard'), (_('Fill display'), 'fill')):
+            action = fan_menu.addAction(label)
+            action.setCheckable(True)
+            action.setData(mode)
+            action.setChecked(mode == fan_out_mode())
+            self.fan_out_group.addAction(action)
+            self.fan_out_actions[mode] = action
+        self.fan_out_group.triggered.connect(lambda action: self.set_fan_out_mode(action.data()))
+        hover_menu = menu.addMenu(_('Hover mode'))
+        self.hover_group = QActionGroup(hover_menu)
+        self.hover_actions = {}
+        for label, mode in ((_('Off'), 'off'), (_('Front cover'), 'front'), (_('Full book'), 'full')):
+            action = hover_menu.addAction(label)
+            action.setCheckable(True)
+            action.setData(mode)
+            action.setChecked(mode == hover_mode())
+            self.hover_group.addAction(action)
+            self.hover_actions[mode] = action
+        self.hover_group.triggered.connect(lambda action: self.set_hover_mode(action.data()))
+        hover_menu.addSeparator()
+        self.reflection_action = hover_menu.addAction(_('Reflection'))
+        self.reflection_action.setCheckable(True)
+        self.reflection_action.setChecked(hover_reflection())
+        self.reflection_action.toggled.connect(self.set_hover_reflection)
+        self.manga_action = hover_menu.addAction(_('Detect manga / right-to-left binding'))
+        self.manga_action.setCheckable(True)
+        self.manga_action.setChecked(prefs['series_grid_hover_manga_detection'])
+        self.manga_action.toggled.connect(self.set_manga_detection)
         self.reset_positions_action = menu.addAction(_('Reset all remembered stack positions'), self.reset_positions)
         self.reset_positions_action.setToolTip(_('Forget saved positions in all libraries and return stacks to their first available book.'))
         self.gui.shutdown_started.connect(self.shutdown)
@@ -175,10 +202,36 @@ class SeriesGridAction(InterfaceAction):
     def configure(self):
         self.interface_action_base_plugin.do_user_config(self.gui)
 
-    def set_fan_out_mode(self, enabled):
-        prefs['series_grid_fan_out'] = enabled
-        if not enabled and self.view is not None:
-            self.view.fan_out.leave()
+    def set_fan_out_mode(self, mode):
+        prefs['series_grid_fan_out_mode'] = mode
+        prefs['series_grid_fan_out'] = mode != 'disabled'
+        if self.view is not None:
+            if mode == 'disabled':
+                self.view.fan_out.leave()
+            elif self.view.fan_out.active:
+                self.view.fan_out.stop()
+                self.view.fan_out.apply_fit()
+
+    def set_hover_mode(self, mode):
+        prefs['series_grid_hover_reflection'] = hover_reflection()
+        prefs['series_grid_hover_mode'] = mode
+        prefs['series_grid_hover'] = mode != 'off'
+        if self.view is not None:
+            self.view.fan_out.hover.dismiss(animate=False)
+
+    def set_hover_reflection(self, enabled):
+        prefs['series_grid_hover_reflection'] = enabled
+        if self.view is not None:
+            self.view.fan_out.hover.reflection_key = None
+            self.view.fan_out.hover.update()
+
+    def set_manga_detection(self, enabled):
+        prefs['series_grid_hover_manga_detection'] = enabled
+        if self.view is not None:
+            card = self.view.fan_out.hover
+            if card.isVisible() and card.book_id is not None:
+                card.volume.start(card.book_id)
+                card.update()
 
     def apply_settings(self):
         if self.view is not None:

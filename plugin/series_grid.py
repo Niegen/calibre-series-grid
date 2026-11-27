@@ -32,7 +32,7 @@ from qt.core import (
 
 from calibre_plugins.niegen_series_grid.compat import CoverDelegate, CoverThumbnailCache, GridView, clear_book_details
 from calibre_plugins.niegen_series_grid.fan_out import FanOut
-from calibre_plugins.niegen_series_grid.prefs import gprefs, history
+from calibre_plugins.niegen_series_grid.prefs import fan_out_mode, gprefs, history
 from calibre_plugins.niegen_series_grid.series_grid_animations import paint_page_curl, paint_slide
 
 MAX_STACK_SIZE = 10
@@ -570,7 +570,31 @@ class SeriesCoverDelegate(CoverDelegate):
         self.item_size += QSize(padding, padding)
         self.title_height += self.stack_extent + self.stack_margin
 
+    def sizeHint(self, option, index):
+        fan_out = getattr(self.parent(), 'fan_out', None)
+        if fan_out is not None and fan_out.fit_size is not None:
+            return fan_out.fit_size
+        return super().sizeHint(option, index)
+
     def paint(self, painter, option, index):
+        fan_out = getattr(self.parent(), 'fan_out', None)
+        if fan_out is None or fan_out.fit_size is None:
+            return self.paint_tile(painter, option, index)
+        # Scale the entire tile, including margins, captions and emblems,
+        # without changing the user's normal Cover Grid dimensions.
+        painter.save()
+        try:
+            painter.setClipRect(option.rect, Qt.ClipOperation.IntersectClip)
+            painter.translate(option.rect.topLeft())
+            scale = option.rect.width() / self.item_size.width()
+            painter.scale(scale, scale)
+            local = QStyleOptionViewItem(option)
+            local.rect = QRect(QPoint(), self.item_size)
+            self.paint_tile(painter, local, index)
+        finally:
+            painter.restore()
+
+    def paint_tile(self, painter, option, index):
         self.parent().visible_rows.add(index.row())
         self.painting_index = index
         local_option = QStyleOptionViewItem(option)
@@ -614,7 +638,7 @@ class SeriesCoverDelegate(CoverDelegate):
         model = self.painting_index.model()
         series, books = model.groups[self.painting_index.row()]
         mode = gprefs['series_grid_stack_rendering']
-        if mode != 'neat':
+        if mode != 'neat' or self.parent().fan_out.fit_size is not None:
             # All books share a fixed canvas, even when their aspect ratios
             # differ. A book's pose must not depend on stack depth or front.
             center = rect.center()
@@ -765,8 +789,16 @@ class SeriesGridView(GridView):
             self.visible_rows = self.rows_in_viewport()
         previous_rear_state = self.rear_covers_enabled
         self.rear_covers_enabled = self.ready_for_rear_covers()
+        if self.fan_out.fit_size is not None:
+            scale = self.fan_out.fit_size.width() / self.delegate.item_size.width()
+            dpr = self.device_pixel_ratio
+            self.fan_out.resize_thumbnail_cache(max(1, int(self.delegate.cover_size.width() * scale * dpr)),
+                                               max(1, int(self.delegate.cover_size.height() * scale * dpr)))
         if not self.fan_out.paint():
-            super().paintEvent(e)
+            if self.fan_out.fit_size is not None:
+                QListView.paintEvent(self, e)
+            else:
+                super().paintEvent(e)
         if model is None:
             return
         if not model.rowCount():
@@ -783,6 +815,8 @@ class SeriesGridView(GridView):
         self.visible_rows = {row for row in self.visible_rows if 0 <= row < model.rowCount() and self.visualRect(model.index(row, 0)).intersects(viewport)}
         self.delegate.cover_rects = {row: rects for row, rects in self.delegate.cover_rects.items() if row in self.visible_rows}
         wanted = {model.book_id(row) for row in self.visible_rows}
+        if self.fan_out.loading:
+            wanted.update(self.fan_out.preload_ids)
         wanted.update(self.delegate.animation_book_ids())
         if monotonic() - self.last_scroll_at >= 0.15:
             wanted.update(book_id for row in self.visible_rows for book_id in model.nearby_books(row))
@@ -797,6 +831,8 @@ class SeriesGridView(GridView):
     def rows_in_viewport(self):
         # Sampling within uniform tiles finds all visible items without walking
         # every series in the library, including partially visible edge tiles.
+        if self.fan_out.fit_size is not None:
+            return set(range(self.model().rowCount()))
         size = self.delegate.item_size
         viewport = self.viewport().rect()
         rows = set()
@@ -820,6 +856,8 @@ class SeriesGridView(GridView):
         )
 
     def prefetch_neighbors(self):
+        if self.fan_out.loading:
+            return
         model = self.model()
         if model is None or not self.isVisible():
             return
@@ -850,6 +888,8 @@ class SeriesGridView(GridView):
 
     def shutdown(self):
         self.fan_out.leave()
+        self.fan_out.hover.shutdown()
+        self.viewport().removeEventFilter(self.fan_out)
         self.delegate.finish_transition()
         self.series_model.save_positions()
         self.prefetch_timer.stop()
@@ -889,11 +929,13 @@ class SeriesGridView(GridView):
             self.series_model.rebuild()
 
     def update_memory_cover_cache_size(self):
-        size = self.delegate.item_size
+        fan_out = getattr(self, 'fan_out', None)
+        fitted = fan_out is not None and fan_out.fit_size is not None
+        size = fan_out.fit_size if fitted else self.delegate.item_size
         spacing = 2 * self.spacing()
         columns = self.viewport().width() // max(1, size.width() + spacing) + 1
         rows = self.viewport().height() // max(1, size.height() + spacing) + 2
-        self.delegate.cover_cache.set_ram_limit(max(20, columns * rows * max(5, stack_size() + 1)))
+        self.delegate.cover_cache.set_ram_limit(max(20, columns * rows * (1 if fitted else max(5, stack_size() + 1))))
 
     def refresh_settings(self):
         self.fan_out.leave()
@@ -977,9 +1019,9 @@ class SeriesGridView(GridView):
             self.re_render(book_id, None)
 
     def double_clicked(self, index):
-        if self.fan_out.closing:
+        if self.fan_out.closing or self.fan_out.loading:
             return
-        if (gprefs['series_grid_fan_out'] and not self.fan_out.active and index.isValid()
+        if (fan_out_mode() != 'disabled' and not self.fan_out.active and index.isValid()
                 and len(self.series_model.groups[index.row()][1]) > 1):
             self.fan_out.enter(index)
             return
@@ -989,7 +1031,10 @@ class SeriesGridView(GridView):
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key.Key_Escape and self.fan_out.active:
-            self.fan_out.leave(animate=True)
+            self.fan_out.back()
+            event.accept()
+            return
+        if self.fan_out.loading:
             event.accept()
             return
         super().keyPressEvent(event)
